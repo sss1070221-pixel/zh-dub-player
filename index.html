@@ -72,7 +72,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
       <button id="orig">英文原音：靜音</button>
     </div>
     <div class="sliders">
-      <label>速度 <input type="range" id="spd" min="0.5" max="2" step="0.25" value="1"> <b id="spdv">1.0</b></label>
+      <label>中文語速 <input type="range" id="spd" min="0.5" max="2" step="0.25" value="1"> <b id="spdv">1.0</b></label>
       <label>中文音量 <input type="range" id="zhvol" min="0" max="150" step="5" value="100"> <b id="zhvolv">100</b></label>
       <label>英文音量 <input type="range" id="vol" min="0" max="100" step="5" value="30"> <b id="volv">30</b></label>
     </div>
@@ -80,7 +80,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
       <li>第一步：等下面出現「已載入中文音檔」。</li>
       <li>第二步：按粉紅色的「開始」，影片和中文配音會一起播。</li>
       <li>第三步：想暫停、倒回或跳到別段，直接用影片本身的按鈕或進度條，配音會自己跟上。</li>
-      <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。「速度」會讓影片和中文一起變快變慢。iPhone 可能不讓網頁調 YouTube 影片的音量，英文音量條沒反應的話，請改調「中文音量」。</li>
+      <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。「中文語速」只改中文配音的快慢，影片照原本速度播；中文太慢講不完時，會先講完這句再接下一句。iPhone 可能不讓網頁調 YouTube 影片的音量，英文音量條沒反應的話，請改調「中文音量」。</li>
     </ol>
   </main>
   <aside class="side"><h2>每段重點</h2><ol id="list"></ol></aside>
@@ -124,7 +124,7 @@ function show(i){
   document.querySelectorAll("#list li").forEach((li,k)=>li.classList.toggle("on",k===i));
   const on=document.querySelector("#list li.on");if(on){const ol=$("list");ol.scrollTo({top:on.offsetTop-ol.offsetTop-ol.clientHeight/3,behavior:"smooth"})}
 }
-let lastT=0,lag=0,prevT=-1,still=0;
+let lastT=0,lag=0,prevT=-1,still=0,nextIdx=-1,playing=-1,clipEnd=0;
 setInterval(()=>{
   if(!ready||!cur)return;
   let st=player.getPlayerState();const t=player.getCurrentTime();
@@ -136,8 +136,18 @@ setInterval(()=>{
   const i=idxAt(t);
   const jumped=Math.abs(t-lastT)>2; if(jumped)spoken=-2; lastT=t;
   if(audioMode){const a=$("aud");a.muted=!dubOn;
-    if(st===1){if(muteOrig&&!player.isMuted())player.mute();if(a.playbackRate!==rate)a.playbackRate=rate;if(a.paused)a.play().catch(()=>{});if(jumped&&i>=0){lag=t-cur.segs[i].t;try{a.currentTime=cur.segs[i].t}catch(e){}}
-      else{if(i!==spoken&&spoken!==-2)lag=0;if(Math.abs(a.currentTime-(t-lag))>1.5){lag=0;try{a.currentTime=t}catch(e){}}}}
+    if(st===1){if(muteOrig&&!player.isMuted())player.mute();if(a.playbackRate!==rate){a.playbackRate=rate}
+      const segs=cur.segs,clipped=segs.length&&segs[0].a!=null;
+      if(!clipped){ /* 舊資料：整條跟著影片時間 */
+        if(a.paused)a.play().catch(()=>{});if(jumped&&i>=0){lag=t-segs[i].t;try{a.currentTime=segs[i].t}catch(e){}}
+        else{if(i!==spoken&&spoken!==-2)lag=0;if(Math.abs(a.currentTime-(t-lag))>1.5){lag=0;try{a.currentTime=t}catch(e){}}}}
+      else{ /* 一句一句播：中文可以自己變快變慢，下一句等影片走到才開始 */
+        if(jumped||nextIdx<0){playing=-1;if(!a.paused)a.pause();nextIdx=Math.max(0,i)}
+        if(playing>=0){if(a.currentTime>=clipEnd-0.03||a.ended){a.pause();playing=-1}else if(a.paused)a.play().catch(()=>{})}
+        if(playing<0&&i>=0&&nextIdx<=i){
+          if(t-segs[nextIdx].t>(rate<1?9:4))nextIdx=i;
+          const sg=segs[nextIdx];try{a.currentTime=sg.a}catch(e){}a.play().catch(()=>{});playing=nextIdx;clipEnd=sg.a+sg.d;nextIdx++}
+      }}
     else if((st===2||st===0)&&!a.paused)a.pause();}
   if(i!==spoken){spoken=i;show(i);if(st===1&&i>=0)speak(i)}
 },250);
@@ -154,7 +164,7 @@ async function fetchAudio(v){
   }catch(e){$("audstate").textContent="中文配音載入失敗，可以重新整理再試一次。";return null}
 }
 function load(v){
-  if(!v)return;cur=v;useAudio(null);
+  if(!v)return;cur=v;nextIdx=-1;playing=-1;useAudio(null);
   (async()=>{let b=v.ak?await fetchAudio(v):null;if(!b)b=await audGet(v.id);if(cur===v&&b)useAudio(b)})();spoken=-1;localStorage.setItem("dub-last",v.id);
   $("title").textContent=v.title;
   if(v.pitch){pitch=v.pitch;$("pitch").textContent="音高 "+pitch.toFixed(1)}
@@ -166,7 +176,7 @@ function load(v){
   show(-1);
 }
 window.onYouTubeIframeAPIReady=()=>{
-  player=new YT.Player("yt",{videoId:cur?cur.yt:"",playerVars:{playsinline:1,rel:0},events:{
+  player=new YT.Player("yt",{videoId:cur?cur.yt:"",playerVars:{playsinline:1,rel:0,hl:"zh-TW",cc_lang_pref:"zh-Hant"},events:{
     onReady:()=>{ready=true;player.setVolume(+$("vol").value);if(muteOrig)player.mute()},
     onStateChange:e=>{if((e.data===2||e.data===0)&&window.speechSynthesis){speechSynthesis.cancel();clearTimeout(window._wd)}if(e.data===1)spoken=-2}}});
 };
@@ -177,7 +187,7 @@ $("start").addEventListener("click",()=>{
 });
 $("dub").addEventListener("click",()=>{dubOn=!dubOn;$("dub").textContent="配音："+(dubOn?"開":"關");if(!dubOn)speechSynthesis.cancel()});
 $("pitch").addEventListener("click",()=>{pitch=pitch>=1.4?0.6:Math.round((pitch+0.2)*10)/10;$("pitch").textContent="音高 "+pitch.toFixed(1)});
-function setSpeed(v){rate=v;$("spdv").textContent=v.toFixed(2).replace(/0$/,"");const a=$("aud");a.playbackRate=v;a.preservesPitch=true;a.webkitPreservesPitch=true;if(ready)player.setPlaybackRate(v)}
+function setSpeed(v){rate=v;$("spdv").textContent=v.toFixed(2).replace(/0$/,"");const a=$("aud");a.preservesPitch=true;a.webkitPreservesPitch=true;a.playbackRate=v}
 $("spd").addEventListener("input",e=>setSpeed(+e.target.value));
 let actx=null,gain=null;
 $("zhvol").addEventListener("input",e=>{
@@ -241,7 +251,10 @@ $("go").addEventListener("click",async()=>{
   if(!v){msg.textContent="找找看有沒有做好…";await syncLib();v=videos.find(x=>x.yt===id);fillPick(cur)}
   if(v){msg.textContent="";$("pick").value=v.id;load(v);$("url").value="";window.scrollTo({top:0,behavior:"smooth"});return}
   try{await navigator.clipboard.writeText("https://youtu.be/"+id)}catch(e){}
-  msg.textContent="這部還沒做好。連結已經幫妳複製了，回到 Claude 貼給我，做好後這一頁重新打開，選單就會出現。";
+  const tmp={id:"new-"+id,yt:id,title:"這部的中文配音還在做",segs:[]};load(tmp);localStorage.setItem("dub-last",videos[0]?videos[0].id:"");
+  if(ready){try{player.loadModule("captions");player.setOption("captions","track",{languageCode:"zh-Hant"})}catch(e){}}
+  $("url").value="";window.scrollTo({top:0,behavior:"smooth"});
+  msg.textContent="影片先換過來了，YouTube 有中文字幕的話會自動打開。中文配音要我來做：連結已經複製好，回到 Claude 貼給我，做好後重新打開這一頁就有了。";
 });
 async function boot(){
   videos=lib().filter(valid);
