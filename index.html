@@ -54,7 +54,7 @@ input[type=range]{accent-color:var(--acc);vertical-align:middle}
       <label>原音音量 <input type="range" id="vol" min="0" max="100" value="15"></label>
     </div>
     <ol class="hint" style="padding-left:20px;margin:12px 0">
-      <li>第一步：按「🎧 載入中文音檔」，選 Claude 給你的那個 mp3（每支影片只要做一次）。</li>
+      <li>第一步：等下面出現「已載入中文音檔」。</li>
       <li>第二步：按粉紅色的「開始」，影片和中文配音會一起播。</li>
       <li>第三步：想暫停、倒回或跳到別段，直接用影片本身的按鈕或進度條，配音會自己跟上。</li>
       <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。</li>
@@ -112,8 +112,21 @@ setInterval(()=>{
     else if(!a.paused)a.pause();}
   if(i!==spoken){spoken=i;show(i);if(st===1&&i>=0)speak(i)}
 },250);
+async function fetchAudio(v){
+  if(!v.ak||!/^[\w-]+$/.test(v.id)||!crypto.subtle)return null;
+  $("audstate").textContent="正在載入中文配音…";
+  try{
+    const r=await fetch("audio/"+v.id+".bin");if(!r.ok)throw 0;
+    const buf=new Uint8Array(await r.arrayBuffer());
+    let b=v.ak.replace(/-/g,"+").replace(/_/g,"/");while(b.length%4)b+="=";
+    const k=await crypto.subtle.importKey("raw",Uint8Array.from(atob(b),c=>c.charCodeAt(0)),"AES-GCM",false,["decrypt"]);
+    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.slice(0,12)},k,buf.slice(12));
+    const blob=new Blob([plain],{type:"audio/mpeg"});audPut(v.id,blob);return blob;
+  }catch(e){$("audstate").textContent="中文配音載入失敗，可以重新整理再試一次。";return null}
+}
 function load(v){
-  if(!v)return;cur=v;useAudio(null);audGet(v.id).then(b=>{if(cur===v&&b)useAudio(b)});spoken=-1;localStorage.setItem("dub-last",v.id);
+  if(!v)return;cur=v;useAudio(null);
+  audGet(v.id).then(async b=>{if(!b)b=await fetchAudio(v);if(cur===v&&b)useAudio(b)});spoken=-1;localStorage.setItem("dub-last",v.id);
   $("title").textContent=v.title;
   if(v.pitch){pitch=v.pitch;$("pitch").textContent="音高 "+pitch.toFixed(1)}
   const list=$("list");list.textContent="";
