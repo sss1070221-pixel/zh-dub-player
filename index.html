@@ -45,15 +45,15 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 }
 @media(min-width:700px) and (max-width:999px){.line{font-size:22px}.side{max-height:50vh}li{font-size:16px}}
 @media(max-width:600px){.wrap{padding:8px}h1{font-size:18px}.line{font-size:18px;min-height:70px}button,select{padding:0 12px}.vid{margin:0 -8px;border-radius:0}}
-.go input{flex:1;min-width:0;padding:.6em .9em;border-radius:999px;border:1px solid #3a3550;background:#211d2e;color:inherit;font-size:16px}
-.go{flex-wrap:nowrap}
+.paste input{flex:1;min-width:0;padding:.6em .9em;border-radius:999px;border:1px solid #3a3550;background:#211d2e;color:inherit;font-size:16px}
+.paste{flex-wrap:nowrap}
 </style>
 </head>
 <body>
 <div class="wrap">
   <main>
     <div class="ctrl" style="margin-top:0"><select id="pick" aria-label="選擇影片"></select><button id="del">移除這支</button></div>
-    <div class="ctrl go"><input id="url" type="url" inputmode="url" placeholder="貼上 YouTube 連結" aria-label="貼上 YouTube 連結"><button id="go">換這部</button></div>
+    <div class="ctrl paste"><input id="url" type="url" inputmode="url" placeholder="貼上 YouTube 連結" aria-label="貼上 YouTube 連結"><button id="go">換這部</button></div>
     <p class="hint" id="gomsg"></p>
     <p class="hint" id="empty" hidden>這裡還沒有影片。請到 Claude 的「中文配音播放器」選一支影片，按「▶ 看影片畫面版」，影片就會出現在這裡。</p>
     <h1 id="title" style="margin-top:12px">載入中…</h1>
