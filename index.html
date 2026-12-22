@@ -108,15 +108,15 @@ setInterval(()=>{
   const i=idxAt(t);
   if(Math.abs(t-lastT)>2)spoken=-2; lastT=t;
   if(audioMode){const a=$("aud");a.muted=!dubOn;
-    if(st===1){if(a.paused)a.play().catch(()=>{});if(Math.abs(a.currentTime-t)>0.5){try{a.currentTime=t}catch(e){}}}
-    else if(!a.paused)a.pause();}
+    if(st===1){if(muteOrig&&!player.isMuted())player.mute();if(a.paused)a.play().catch(()=>{});if(Math.abs(a.currentTime-t)>1.5){try{a.currentTime=t}catch(e){}}}
+    else if((st===2||st===0)&&!a.paused)a.pause();}
   if(i!==spoken){spoken=i;show(i);if(st===1&&i>=0)speak(i)}
 },250);
 async function fetchAudio(v){
   if(!v.ak||!/^[\w-]+$/.test(v.id)||!crypto.subtle)return null;
   $("audstate").textContent="正在載入中文配音…";
   try{
-    const r=await fetch("audio/"+v.id+".bin");if(!r.ok)throw 0;
+    const r=await fetch("audio/"+v.id+".bin",{cache:"no-store"});if(!r.ok)throw 0;
     const buf=new Uint8Array(await r.arrayBuffer());
     let b=v.ak.replace(/-/g,"+").replace(/_/g,"/");while(b.length%4)b+="=";
     const k=await crypto.subtle.importKey("raw",Uint8Array.from(atob(b),c=>c.charCodeAt(0)),"AES-GCM",false,["decrypt"]);
@@ -126,7 +126,7 @@ async function fetchAudio(v){
 }
 function load(v){
   if(!v)return;cur=v;useAudio(null);
-  audGet(v.id).then(async b=>{if(!b)b=await fetchAudio(v);if(cur===v&&b)useAudio(b)});spoken=-1;localStorage.setItem("dub-last",v.id);
+  (async()=>{let b=v.ak?await fetchAudio(v):null;if(!b)b=await audGet(v.id);if(cur===v&&b)useAudio(b)})();spoken=-1;localStorage.setItem("dub-last",v.id);
   $("title").textContent=v.title;
   if(v.pitch){pitch=v.pitch;$("pitch").textContent="音高 "+pitch.toFixed(1)}
   const list=$("list");list.textContent="";
