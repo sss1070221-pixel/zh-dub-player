@@ -80,7 +80,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
       <li>第一步：等下面出現「已載入中文音檔」。</li>
       <li>第二步：按粉紅色的「開始」，影片和中文配音會一起播。</li>
       <li>第三步：想暫停、倒回或跳到別段，直接用影片本身的按鈕或進度條，配音會自己跟上。</li>
-      <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。「中文語速」只改中文配音的快慢，影片照原本速度播；中文太慢講不完時，會先講完這句再接下一句。iPhone 可能不讓網頁調 YouTube 影片的音量，英文音量條沒反應的話，請改調「中文音量」。</li>
+      <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。「中文語速」只改中文配音的快慢，影片照原本速度播；每一句中文都從那句英文開始的時間唸；調慢講不完時，到下一句就換下一句。iPhone 可能不讓網頁調 YouTube 影片的音量，英文音量條沒反應的話，請改調「中文音量」。</li>
     </ol>
   </main>
   <aside class="side"><h2>每段重點</h2><ol id="list"></ol></aside>
@@ -153,9 +153,11 @@ setInterval(()=>{
       else{ /* 一句一句播：中文可以自己變快變慢，下一句等影片走到才開始 */
         if(jumped||nextIdx<0){playing=-1;if(!a.paused)a.pause();nextIdx=Math.max(0,i)}
         if(playing>=0){if(a.currentTime>=clipEnd-0.03||a.ended){a.pause();playing=-1}else if(a.paused)a.play().catch(()=>{})}
-        if(playing<0&&i>=0&&nextIdx<=i){
-          if(t-segs[nextIdx].t>(rate<1?9:4))nextIdx=i;
-          const sg=segs[nextIdx];try{a.currentTime=sg.a}catch(e){}a.play().catch(()=>{});playing=nextIdx;clipEnd=sg.a+sg.d;nextIdx++}
+        if(i>=0&&i>=nextIdx&&i!==playing){ /* 影片走到新的一句：中文從這句開頭唸，上一句沒唸完就停 */
+          const sg=segs[i];const off=Math.max(0,t-segs[i].t);
+          if(off<sg.d-0.3){try{a.currentTime=sg.a+(jumped?0:off)}catch(e){}a.play().catch(()=>{});playing=i;clipEnd=sg.a+sg.d}
+          else{if(!a.paused)a.pause();playing=-1}
+          nextIdx=i+1}
       }}
     else if((st===2||st===0)&&!a.paused)a.pause();}
   if(i!==spoken){spoken=i;show(i);if(st===1&&i>=0)speak(i)}
@@ -229,7 +231,7 @@ function fillPick(sel){
   $("del").hidden=videos.length===0;
 }
 /* 自動更新：網頁有新版本就自己重新載入，不用手動清快取 */
-const BUILD="1797949437";window.BUILD_TAG=BUILD;
+const BUILD="1797949883";window.BUILD_TAG=BUILD;
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
   if(v&&v!==BUILD&&!SS.getItem("dub-upd-"+v)){SS.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
 async function decBin(path,key){
