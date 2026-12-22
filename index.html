@@ -251,7 +251,7 @@ $("go").addEventListener("click",async()=>{
   if(!v){msg.textContent="找找看有沒有做好…";await syncLib();v=videos.find(x=>x.yt===id);fillPick(cur)}
   if(v){msg.textContent="";$("pick").value=v.id;load(v);$("url").value="";window.scrollTo({top:0,behavior:"smooth"});return}
   try{await navigator.clipboard.writeText("https://youtu.be/"+id)}catch(e){}
-  const tmp={id:"new-"+id,yt:id,title:"這部的中文配音還在做",segs:[]};load(tmp);localStorage.setItem("dub-last",videos[0]?videos[0].id:"");
+  const tmp={id:"new-"+id,yt:id,title:"這部的中文配音還在做",segs:[]};load(tmp);$("audstate").textContent="";localStorage.setItem("dub-last",videos[0]?videos[0].id:"");
   if(ready){try{player.loadModule("captions");player.setOption("captions","track",{languageCode:"zh-Hant"})}catch(e){}}
   $("url").value="";window.scrollTo({top:0,behavior:"smooth"});
   msg.textContent="影片先換過來了，YouTube 有中文字幕的話會自動打開。中文配音要我來做：連結已經複製好，回到 Claude 貼給我，做好後重新打開這一頁就有了。";
