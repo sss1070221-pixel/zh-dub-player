@@ -51,13 +51,12 @@ input[type=range]{accent-color:var(--acc);vertical-align:middle}
       <button id="rate">語速 1.0</button>
       <select id="voice" aria-label="中文聲音" hidden></select>
       <button id="orig">英文原音：靜音</button>
-      <label>原音音量 <input type="range" id="vol" min="0" max="100" value="15"></label>
     </div>
     <ol class="hint" style="padding-left:20px;margin:12px 0">
       <li>第一步：等下面出現「已載入中文音檔」。</li>
       <li>第二步：按粉紅色的「開始」，影片和中文配音會一起播。</li>
       <li>第三步：想暫停、倒回或跳到別段，直接用影片本身的按鈕或進度條，配音會自己跟上。</li>
-      <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。</li>
+      <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。iPhone 不讓網頁調 YouTube 的音量大小，只能開或關，英文大小聲請用手機側邊的音量鍵。</li>
     </ol>
   </main>
   <aside class="side"><h2>每段重點</h2><ol id="list"></ol></aside>
@@ -106,9 +105,9 @@ setInterval(()=>{
   if(!ready||!cur)return;
   const st=player.getPlayerState(),t=player.getCurrentTime();
   const i=idxAt(t);
-  if(Math.abs(t-lastT)>2)spoken=-2; lastT=t;
+  const jumped=Math.abs(t-lastT)>2; if(jumped)spoken=-2; lastT=t;
   if(audioMode){const a=$("aud");a.muted=!dubOn;
-    if(st===1){if(muteOrig&&!player.isMuted())player.mute();if(a.paused)a.play().catch(()=>{});if(Math.abs(a.currentTime-t)>1.5){try{a.currentTime=t}catch(e){}}}
+    if(st===1){if(muteOrig&&!player.isMuted())player.mute();if(a.paused)a.play().catch(()=>{});if(jumped&&i>=0){try{a.currentTime=cur.segs[i].t}catch(e){}}else if(Math.abs(a.currentTime-t)>1.5){try{a.currentTime=t}catch(e){}}}
     else if((st===2||st===0)&&!a.paused)a.pause();}
   if(i!==spoken){spoken=i;show(i);if(st===1&&i>=0)speak(i)}
 },250);
@@ -138,7 +137,7 @@ function load(v){
 }
 window.onYouTubeIframeAPIReady=()=>{
   player=new YT.Player("yt",{videoId:cur?cur.yt:"",playerVars:{playsinline:1,rel:0},events:{
-    onReady:()=>{ready=true;player.setVolume(+$("vol").value);if(muteOrig)player.mute()},
+    onReady:()=>{ready=true;if(muteOrig)player.mute()},
     onStateChange:e=>{if((e.data===2||e.data===0)&&window.speechSynthesis){speechSynthesis.cancel();clearTimeout(window._wd)}if(e.data===1)spoken=-2}}});
 };
 $("start").addEventListener("click",()=>{
@@ -153,7 +152,6 @@ $("voice").addEventListener("change",e=>{const v=speechSynthesis.getVoices().fin
 $("loadaud").addEventListener("click",()=>{if(!cur){$("audstate").textContent="請先從 Claude 播放器打開一支影片。";return}$("audfile").click()});
 $("audfile").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f||!cur)return;await audPut(cur.id,f);useAudio(f);e.target.value=""});
 $("orig").addEventListener("click",()=>{muteOrig=!muteOrig;$("orig").textContent="英文原音："+(muteOrig?"靜音":"開");if(ready){muteOrig?player.mute():player.unMute()}});
-$("vol").addEventListener("input",e=>{if(ready)player.setVolume(+e.target.value)});
 $("pick").addEventListener("change",e=>{const v=videos.find(x=>x.id===e.target.value);if(v)load(v)});
 /* 影片資料只存在這台裝置：從連結的 #d= 讀進來，存在 localStorage */
 function lib(){try{return JSON.parse(localStorage.getItem("dub-lib")||"[]")}catch(e){return[]}}
