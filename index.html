@@ -55,6 +55,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
     <h1 id="title" style="margin-top:12px">載入中…</h1>
     <div class="vid"><div id="yt"></div></div>
     <audio id="aud" preload="auto" playsinline></audio>
+    <p class="hint" id="adnote" hidden style="color:#ffb347">廣告或影片緩衝中，中文配音先暫停，影片正式開始後會自己跟上。</p>
     <p class="hint" id="audstate"></p>
     <div class="line" id="line" aria-live="polite">按「開始」，影片和中文配音會一起播放。</div>
     <div class="ctrl">
@@ -119,10 +120,15 @@ function show(i){
   document.querySelectorAll("#list li").forEach((li,k)=>li.classList.toggle("on",k===i));
   const on=document.querySelector("#list li.on");if(on){const ol=$("list");ol.scrollTo({top:on.offsetTop-ol.offsetTop-ol.clientHeight/3,behavior:"smooth"})}
 }
-let lastT=0,lag=0;
+let lastT=0,lag=0,prevT=-1,still=0;
 setInterval(()=>{
   if(!ready||!cur)return;
-  const st=player.getPlayerState(),t=player.getCurrentTime();
+  let st=player.getPlayerState();const t=player.getCurrentTime();
+  let vid="";try{vid=(player.getVideoData()||{}).video_id||""}catch(e){}
+  if(st===1){if(Math.abs(t-prevT)<0.03)still++;else still=0}else still=0;prevT=t;
+  const inAd=st===1&&((vid&&cur.yt&&vid!==cur.yt)||still>=3);
+  if(inAd){const a=$("aud");if(!a.paused)a.pause();if(window.speechSynthesis)speechSynthesis.cancel();$("adnote").hidden=false;return}
+  $("adnote").hidden=true;
   const i=idxAt(t);
   const jumped=Math.abs(t-lastT)>2; if(jumped)spoken=-2; lastT=t;
   if(audioMode){const a=$("aud");a.muted=!dubOn;
