@@ -100,14 +100,15 @@ function show(i){
   document.querySelectorAll("#list li").forEach((li,k)=>li.classList.toggle("on",k===i));
   const on=document.querySelector("#list li.on");if(on){const ol=$("list");ol.scrollTo({top:on.offsetTop-ol.offsetTop-ol.clientHeight/3,behavior:"smooth"})}
 }
-let lastT=0;
+let lastT=0,lag=0;
 setInterval(()=>{
   if(!ready||!cur)return;
   const st=player.getPlayerState(),t=player.getCurrentTime();
   const i=idxAt(t);
   const jumped=Math.abs(t-lastT)>2; if(jumped)spoken=-2; lastT=t;
   if(audioMode){const a=$("aud");a.muted=!dubOn;
-    if(st===1){if(muteOrig&&!player.isMuted())player.mute();if(a.paused)a.play().catch(()=>{});if(jumped&&i>=0){try{a.currentTime=cur.segs[i].t}catch(e){}}else if(Math.abs(a.currentTime-t)>1.5){try{a.currentTime=t}catch(e){}}}
+    if(st===1){if(muteOrig&&!player.isMuted())player.mute();if(a.paused)a.play().catch(()=>{});if(jumped&&i>=0){lag=t-cur.segs[i].t;try{a.currentTime=cur.segs[i].t}catch(e){}}
+      else{if(i!==spoken&&spoken!==-2)lag=0;if(Math.abs(a.currentTime-(t-lag))>1.5){lag=0;try{a.currentTime=t}catch(e){}}}}
     else if((st===2||st===0)&&!a.paused)a.pause();}
   if(i!==spoken){spoken=i;show(i);if(st===1&&i>=0)speak(i)}
 },250);
