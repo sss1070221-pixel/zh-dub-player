@@ -36,7 +36,7 @@ input[type=range]{accent-color:var(--acc);vertical-align:middle}
 <div class="wrap">
   <main>
     <div class="ctrl" style="margin-top:0"><select id="pick" aria-label="選擇影片"></select><button id="del">移除這支</button></div>
-    <p class="hint" id="empty" hidden>把 YouTube 連結貼給 Claude，Claude 會回你一個連結，點開就會出現在這裡。</p>
+    <p class="hint" id="empty" hidden>這裡還沒有影片。請到 Claude 的「中文配音播放器」選一支影片，按「▶ 看影片畫面版」，影片就會出現在這裡。</p>
     <h1 id="title" style="margin-top:12px">載入中…</h1>
     <div class="vid"><div id="yt"></div></div>
     <div class="line" id="line" aria-live="polite">按「開始」，影片和中文配音會一起播放。</div>
@@ -126,6 +126,7 @@ function fillPick(sel){
   videos.forEach(v=>{const o=document.createElement("option");o.value=v.id;o.textContent=v.title;p.appendChild(o)});
   if(sel){p.value=sel.id;load(sel)}
   $("empty").hidden=videos.length>0;
+  $("del").hidden=videos.length===0;
 }
 async function boot(){
   videos=lib().filter(valid);
