@@ -86,13 +86,22 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
   <aside class="side"><h2>每段重點</h2><ol id="list"></ol></aside>
 </div>
 <script>
+window.__errs=[];
+function __showErr(m){try{window.__errs.push(m);var t=document.getElementById("title");if(t)t.textContent="網頁出錯了，請截圖給 Claude："+m;}catch(e){}}
+window.addEventListener("error",function(e){__showErr((e.message||"error")+" @"+(e.lineno||"?"))});
+window.addEventListener("unhandledrejection",function(e){var r=e.reason;__showErr("promise: "+(r&&(r.message||r.name)||r))});
+setTimeout(function(){var t=document.getElementById("title");if(t&&t.textContent==="載入中…")__showErr("開啟逾時 "+navigator.userAgent.replace(/.*OS ([\d_]+).*/,"iOS $1"))},12000);
+</script>
+<script>
 {
+const mkS=n=>({getItem(k){try{return window[n].getItem(k)}catch(e){return null}},setItem(k,v){try{window[n].setItem(k,v)}catch(e){}}});
+const LS=mkS("localStorage"),SS=mkS("sessionStorage");
 const $=id=>document.getElementById(id);
 let audioMode=false,muteOrig=true,videos=[],cur=null,player=null,ready=false,spoken=-1,dubOn=true,pitch=1,rate=1,zh=null,unlocked=false;
 const fmt=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,"0");return h?h+":"+String(m).padStart(2,"0")+":"+x:m+":"+x};
 function pickVoice(){
   const vs=speechSynthesis.getVoices().filter(v=>/^zh/i.test(v.lang));
-  zh=vs.find(v=>v.name===localStorage.getItem("dub-voice"))||vs.find(v=>/TW/i.test(v.lang))||vs.find(v=>/Hant|HK/i.test(v.lang))||vs[0]||null;
+  zh=vs.find(v=>v.name===LS.getItem("dub-voice"))||vs.find(v=>/TW/i.test(v.lang))||vs.find(v=>/Hant|HK/i.test(v.lang))||vs[0]||null;
   const s=$("voice");if(vs.length>1){s.textContent="";vs.forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name;o.selected=v===zh;s.appendChild(o)});s.hidden=false}
 }
 if("speechSynthesis" in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
@@ -165,7 +174,7 @@ async function fetchAudio(v){
 }
 function load(v){
   if(!v)return;cur=v;nextIdx=-1;playing=-1;useAudio(null);
-  (async()=>{let b=v.ak?await fetchAudio(v):null;if(!b)b=await audGet(v.id);if(cur===v&&b)useAudio(b)})();spoken=-1;localStorage.setItem("dub-last",v.id);
+  (async()=>{let b=v.ak?await fetchAudio(v):null;if(!b)b=await audGet(v.id);if(cur===v&&b)useAudio(b)})();spoken=-1;LS.setItem("dub-last",v.id);
   $("title").textContent=v.title;
   if(v.pitch){pitch=v.pitch;$("pitch").textContent="音高 "+pitch.toFixed(1)}
   const list=$("list");list.textContent="";
@@ -197,14 +206,14 @@ $("zhvol").addEventListener("input",e=>{
 });
 $("vol").addEventListener("input",e=>{const v=+e.target.value;$("volv").textContent=v;if(!ready)return;player.setVolume(v);
   if(v>0&&muteOrig){muteOrig=false;player.unMute();$("orig").textContent="英文原音：開"}else if(v===0){muteOrig=true;player.mute();$("orig").textContent="英文原音：靜音"}});
-$("voice").addEventListener("change",e=>{const v=speechSynthesis.getVoices().find(x=>x.name===e.target.value);if(v){zh=v;localStorage.setItem("dub-voice",v.name)}});
+$("voice").addEventListener("change",e=>{const v=speechSynthesis.getVoices().find(x=>x.name===e.target.value);if(v){zh=v;LS.setItem("dub-voice",v.name)}});
 $("loadaud").addEventListener("click",()=>{if(!cur){$("audstate").textContent="請先從 Claude 播放器打開一支影片。";return}$("audfile").click()});
 $("audfile").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f||!cur)return;await audPut(cur.id,f);useAudio(f);e.target.value=""});
 $("orig").addEventListener("click",()=>{muteOrig=!muteOrig;$("orig").textContent="英文原音："+(muteOrig?"靜音":"開");if(ready){muteOrig?player.mute():player.unMute()}});
 $("pick").addEventListener("change",e=>{const v=videos.find(x=>x.id===e.target.value);if(v)load(v)});
 /* 影片資料只存在這台裝置：從連結的 #d= 讀進來，存在 localStorage */
-function lib(){try{return JSON.parse(localStorage.getItem("dub-lib")||"[]")}catch(e){return[]}}
-function saveLib(l){try{localStorage.setItem("dub-lib",JSON.stringify(l))}catch(e){}}
+function lib(){try{return JSON.parse(LS.getItem("dub-lib")||"[]")}catch(e){return[]}}
+function saveLib(l){try{LS.setItem("dub-lib",JSON.stringify(l))}catch(e){}}
 function valid(v){return v&&/^[\w-]{11}$/.test(v.yt)&&Array.isArray(v.segs)}
 async function decode(b64){
   b64=b64.replace(/-/g,"+").replace(/_/g,"/");while(b64.length%4)b64+="=";
@@ -220,9 +229,9 @@ function fillPick(sel){
   $("del").hidden=videos.length===0;
 }
 /* 自動更新：網頁有新版本就自己重新載入，不用手動清快取 */
-const BUILD="1797948870";
+const BUILD="1797949154";window.BUILD_TAG=BUILD;
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
-  if(v&&v!==BUILD&&!sessionStorage.getItem("dub-upd-"+v)){sessionStorage.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
+  if(v&&v!==BUILD&&!SS.getItem("dub-upd-"+v)){SS.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
 async function decBin(path,key){
   const r=await fetch(path,{cache:"no-store"});if(!r.ok)throw 0;
   const buf=new Uint8Array(await r.arrayBuffer());
@@ -233,7 +242,7 @@ async function decBin(path,key){
 async function fetchVideo(id,ak){const v=JSON.parse(await decBin("data/"+id+".bin",ak));v.ak=ak;v.id=id;return v}
 /* 片庫：用 #lib= 鑰匙讀 data/index.bin，新做好的影片會自動出現在選單 */
 async function syncLib(){
-  let key="";try{key=localStorage.getItem("dub-libkey")||""}catch(e){}
+  let key="";try{key=LS.getItem("dub-libkey")||""}catch(e){}
   if(!key||!crypto.subtle)return;
   try{
     const idx=JSON.parse(await decBin("data/index.bin",key));
@@ -255,7 +264,7 @@ $("go").addEventListener("click",async()=>{
   if(!v){msg.textContent="找找看有沒有做好…";await syncLib();v=videos.find(x=>x.yt===id);fillPick(cur)}
   if(v){msg.textContent="";$("pick").value=v.id;load(v);$("url").value="";window.scrollTo({top:0,behavior:"smooth"});return}
   try{await navigator.clipboard.writeText("https://youtu.be/"+id)}catch(e){}
-  const tmp={id:"new-"+id,yt:id,title:"這部的中文配音還在做",segs:[]};load(tmp);$("audstate").textContent="";localStorage.setItem("dub-last",videos[0]?videos[0].id:"");
+  const tmp={id:"new-"+id,yt:id,title:"這部的中文配音還在做",segs:[]};load(tmp);$("audstate").textContent="";LS.setItem("dub-last",videos[0]?videos[0].id:"");
   if(ready){try{player.loadModule("captions");player.setOption("captions","track",{languageCode:"zh-Hant"})}catch(e){}}
   $("url").value="";window.scrollTo({top:0,behavior:"smooth"});
   msg.textContent="影片先換過來了，YouTube 有中文字幕的話會自動打開。中文配音要我來做：連結已經複製好，回到 Claude 貼給我。做好後這一頁會自己換成中文配音版，不用重新整理。";
@@ -267,7 +276,7 @@ function watchFor(id){
   clearInterval(watchTimer);
   const tick=async()=>{
     if(!cur||cur.yt!==id){clearInterval(watchTimer);return}
-    let key="";try{key=localStorage.getItem("dub-libkey")||""}catch(e){}
+    let key="";try{key=LS.getItem("dub-libkey")||""}catch(e){}
     if(key){try{const st=JSON.parse(await decBin("data/status.bin",key));
       if(st.yt===id&&Date.now()/1000-st.at<3600)$("gomsg").textContent="中文配音製作中："+st.msg+(st.total?"（第 "+st.step+" / "+st.total+" 步）":"");}catch(e){}}
     await syncLib();const v=videos.find(x=>x.yt===id);
@@ -279,29 +288,34 @@ async function boot(){
   videos=lib().filter(valid);
   let pick=null;
   const lm=location.hash.match(/[#&]lib=([\w-]{20,64})/);
-  if(lm){try{localStorage.setItem("dub-libkey",lm[1])}catch(e){}}
+  if(lm){try{LS.setItem("dub-libkey",lm[1])}catch(e){}}
   const sm=location.hash.match(/^#v=([\w-]+)\.([\w-]{20,64})/);
   if(sm){
     try{const v=await fetchVideo(sm[1],sm[2]);if(valid(v)){videos=[v,...videos.filter(x=>x.id!==v.id)];saveLib(videos);pick=v}}
     catch(e){$("title").textContent="這個連結的影片資料讀不出來"}
   }
   if(lm||sm)history.replaceState(null,"",location.pathname);
-  await syncLib();
+  try{await Promise.race([syncLib(),new Promise(r=>setTimeout(r,8000))])}catch(e){__showErr("lib: "+e)}
   const m=location.hash.match(/^#d=([\w-]+)/);
   if(m){
     try{const v=await decode(m[1]);if(valid(v)){v.segs=v.segs.filter(s=>isFinite(s.t)&&typeof s.zh==="string");videos=[v,...videos.filter(x=>x.id!==v.id)];saveLib(videos);pick=v}}
     catch(e){$("title").textContent="這個連結的配音資料讀不出來"}
     history.replaceState(null,"",location.pathname);
   }
-  pick=pick||videos.find(x=>x.id===localStorage.getItem("dub-last"))||videos[0]||null;
-  fillPick(pick);
-  if(!pick)$("title").textContent="還沒有影片";
-  const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";document.head.appendChild(s);
+  try{
+    let last="";try{last=LS.getItem("dub-last")||""}catch(e){}
+    pick=pick||videos.find(x=>x.id===last)||videos[0]||null;
+    fillPick(pick);
+    if(!pick)$("title").textContent="還沒有影片，請用 Claude 給妳的連結打開";
+  }catch(e){__showErr("pick: "+(e&&e.message||e))}
+  finally{const s=document.createElement("script");s.src="https://www.youtube.com/iframe_api";document.head.appendChild(s)}
 }
 $("del").addEventListener("click",()=>{if(!cur)return;if($("del").dataset.arm!=="1"){$("del").dataset.arm="1";$("del").textContent="確定移除";return}
   $("del").dataset.arm="";$("del").textContent="移除這支";videos=videos.filter(v=>v.id!==cur.id);saveLib(videos);cur=null;fillPick(videos[0]||null);if(!videos.length){$("title").textContent="還沒有影片";$("list").textContent=""}});
-boot();
+boot().catch(e=>__showErr("boot: "+(e&&e.message||e)));
 }
 </script>
+<p style="text-align:center;color:#555;font-size:11px" id="bt"></p>
+<script>try{document.getElementById("bt").textContent="版本 "+BUILD_TAG}catch(e){}</script>
 </body>
 </html>
