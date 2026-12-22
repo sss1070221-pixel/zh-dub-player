@@ -219,6 +219,10 @@ function fillPick(sel){
   $("empty").hidden=videos.length>0;
   $("del").hidden=videos.length===0;
 }
+/* 自動更新：網頁有新版本就自己重新載入，不用手動清快取 */
+const BUILD="1797948429";
+fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
+  if(v&&v!==BUILD&&!sessionStorage.getItem("dub-upd-"+v)){sessionStorage.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
 async function decBin(path,key){
   const r=await fetch(path,{cache:"no-store"});if(!r.ok)throw 0;
   const buf=new Uint8Array(await r.arrayBuffer());
