@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="中文配音">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>中文配音播放器</title>
 <meta name="robots" content="noindex">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -73,6 +79,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
     <div class="line" id="line" aria-live="polite">按「開始」，影片和中文配音會一起播放。</div>
     <div class="ctrl">
       <button class="go" id="start">▶ 開始（含中文配音）</button>
+      <button id="listen">🎧 只聽中文（可背景播放）</button>
       <button id="loadaud">🎧 載入中文音檔</button>
       <input type="file" id="audfile" accept="audio/*,.mp3" hidden>
       <button id="dub">配音：開</button>
@@ -85,6 +92,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
       <label>中文音量 <input type="range" id="zhvol" min="0" max="150" step="5" value="100"> <b id="zhvolv">100</b></label>
       <label id="volrow">英文音量 <input type="range" id="vol" min="0" max="100" step="5" value="30"> <b id="volv">30</b></label>
     </div>
+    <p class="hint" id="listennote" hidden></p>
     <p class="hint" id="iosvol" hidden>iPhone 和 iPad 不讓網頁調 YouTube 影片的音量，所以英文只能用上面的「英文原音」按鈕開或關。想讓英文聽起來小聲一點，可以把「中文音量」調大。</p>
     <ol class="hint" style="padding-left:20px;margin:12px 0">
       <li>第一步：等下面出現「已載入中文音檔」。</li>
@@ -92,6 +100,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
       <li>第三步：想暫停、倒回或跳到別段，直接用影片本身的按鈕或進度條，配音會自己跟上。</li>
       <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。「中文語速」只改中文配音的快慢，影片照原本速度播；每一句中文都從那句英文開始的時間唸；調慢講不完時，到下一句就換下一句。</li>
     </ol>
+    <p class="hint" id="a2hs" hidden>想像 App 一樣用：在 Safari 按下方的「分享」鈕 → 往下滑選「加入主畫面」→ 按「新增」。之後從主畫面的「中文配音」圖示打開就好。</p>
   </main>
   <aside class="side"><h2>每段重點</h2><ol id="list"></ol></aside>
   <section id="sumbox" class="sumbox" hidden>
@@ -150,7 +159,7 @@ function show(i){
 }
 let lastT=0,lag=0,prevT=-1,still=0,nextIdx=-1,playing=-1,clipEnd=0;
 setInterval(()=>{
-  if(!ready||!cur)return;
+  if(!ready||!cur||listening)return;
   let st=player.getPlayerState();const t=player.getCurrentTime();
   let vid="";try{vid=(player.getVideoData()||{}).video_id||""}catch(e){}
   if(st===1){if(Math.abs(t-prevT)<0.03)still++;else still=0}else still=0;prevT=t;
@@ -190,7 +199,7 @@ async function fetchAudio(v){
   }catch(e){$("audstate").textContent="中文配音載入失敗，可以重新整理再試一次。";return null}
 }
 function load(v){
-  if(!v)return;if(!/^new-/.test(v.id)&&$("prog")&&$("progpct").textContent!=="100%")$("prog").hidden=true;cur=v;nextIdx=-1;playing=-1;useAudio(null);
+  if(!v)return;if(listening){listening=false;$("aud").pause();$("listen").textContent="🎧 只聽中文（可背景播放）";$("listennote").hidden=true}if(!/^new-/.test(v.id)&&$("prog")&&$("progpct").textContent!=="100%")$("prog").hidden=true;cur=v;nextIdx=-1;playing=-1;useAudio(null);
   (async()=>{let b=v.ak?await fetchAudio(v):null;if(!b)b=await audGet(v.id);if(cur===v&&b)useAudio(b)})();spoken=-1;LS.setItem("dub-last",v.id);
   $("title").textContent=v.title;
   try{showSummary(v)}catch(e){}
@@ -247,7 +256,7 @@ function fillPick(sel){
   $("del").hidden=videos.length===0;
 }
 /* 自動更新：網頁有新版本就自己重新載入，不用手動清快取 */
-const BUILD="1797985988";window.BUILD_TAG=BUILD;
+const BUILD="1797986070";window.BUILD_TAG=BUILD;
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
   if(v&&v!==BUILD&&!SS.getItem("dub-upd-"+v)){SS.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
 async function decBin(path,key){
@@ -350,6 +359,45 @@ $("copysum").addEventListener("click",()=>{
   const t=cur.title+"\n\n"+items.map(x=>"・"+x).join("\n");
   copyText(t,ok=>{$("sumnote").textContent=ok?"已經複製好了，可以貼到備忘錄或傳給別人。":"這台裝置沒辦法自動複製，請長按上面的文字選取複製。";$("copysum").textContent=ok?"已複製":"複製";setTimeout(()=>{$("copysum").textContent="複製"},3000)});
 });
+/* 只聽中文（背景播放）：暫停影片，用音檔從目前時間接著播，鎖螢幕也能控制 */
+let listening=false;
+function mediaSession(){
+  if(!("mediaSession" in navigator)||!cur)return;
+  try{
+    navigator.mediaSession.metadata=new MediaMetadata({title:cur.title,artist:"中文配音",album:"中文配音播放器",
+      artwork:[{src:"https://i.ytimg.com/vi/"+cur.yt+"/hqdefault.jpg",sizes:"480x360",type:"image/jpeg"},{src:"icon-512.png",sizes:"512x512",type:"image/png"}]});
+    const a=$("aud");
+    const set=(n,f)=>{try{navigator.mediaSession.setActionHandler(n,f)}catch(e){}};
+    set("play",()=>{a.play().catch(()=>{})});
+    set("pause",()=>{a.pause()});
+    set("seekbackward",d=>{a.currentTime=Math.max(0,a.currentTime-((d&&d.seekOffset)||15))});
+    set("seekforward",d=>{a.currentTime=Math.min(a.duration||1e9,a.currentTime+((d&&d.seekOffset)||15))});
+    set("seekto",d=>{if(d&&d.seekTime!=null)a.currentTime=d.seekTime});
+    set("previoustrack",()=>{const i=idxAt(a.currentTime);const sg=cur.segs[Math.max(0,i-1)];if(sg)a.currentTime=sg.a!=null?sg.a:sg.t});
+    set("nexttrack",()=>{const i=idxAt(a.currentTime);const sg=cur.segs[i+1];if(sg)a.currentTime=sg.a!=null?sg.a:sg.t});
+  }catch(e){}
+}
+function setListen(on){
+  const a=$("aud"),note=$("listennote");
+  if(on){
+    if(!audioMode){note.hidden=false;note.textContent="這部還沒有中文音檔，等做好就能背景播放。";return}
+    let t=0;try{t=player&&ready?player.getCurrentTime():0}catch(e){}
+    try{if(player&&ready)player.pauseVideo()}catch(e){}
+    listening=true;a.muted=false;a.playbackRate=rate;try{a.currentTime=t}catch(e){}
+    if(actx&&actx.state==="suspended")actx.resume();
+    a.play().catch(()=>{});mediaSession();
+    $("listen").textContent="📺 回到影片";note.hidden=false;
+    note.textContent="正在只聽中文，可以切到別的 App 或鎖螢幕，用鎖定畫面暫停或快轉。把這個分頁或 App 完全關掉就會停。";
+  }else{
+    listening=false;const t=a.currentTime;a.pause();
+    $("listen").textContent="🎧 只聽中文（可背景播放）";note.hidden=true;
+    try{if(player&&ready){player.seekTo(t,true);player.playVideo()}}catch(e){}
+    spoken=-2;nextIdx=-1;playing=-1;
+  }
+}
+$("listen").addEventListener("click",()=>setListen(!listening));
+$("aud").addEventListener("timeupdate",()=>{if(!listening||!cur)return;const i=idxAt($("aud").currentTime);if(i!==spoken){spoken=i;show(i)}});
+if(isIOS&&!navigator.standalone)$("a2hs").hidden=false;
 async function boot(){
   videos=lib().filter(valid);
   let pick=null;
@@ -360,7 +408,7 @@ async function boot(){
     try{const v=await fetchVideo(sm[1],sm[2]);if(valid(v)){videos=[v,...videos.filter(x=>x.id!==v.id)];saveLib(videos);pick=v}}
     catch(e){$("title").textContent="這個連結的影片資料讀不出來"}
   }
-  if(lm||sm)history.replaceState(null,"",location.pathname);
+  {const lk=(lm&&lm[1])||LS.getItem("dub-libkey");if(lm||sm)history.replaceState(null,"",location.pathname+(lk?"#lib="+lk:""));}
   try{await Promise.race([syncLib(),new Promise(r=>setTimeout(r,8000))])}catch(e){__showErr("lib: "+e)}
   const m=location.hash.match(/^#d=([\w-]+)/);
   if(m){
