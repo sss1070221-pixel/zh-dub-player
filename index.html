@@ -62,12 +62,15 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 #sumlist{padding-left:20px;margin:10px 0 4px;line-height:1.7}
 #sumlist li{margin:6px 0}
 #copysum{background:var(--acc);font-weight:700}
+details.more{margin-top:12px;background:var(--card);border-radius:14px;padding:10px 14px}
+details.more summary{cursor:pointer;font-weight:700;color:var(--mute);min-height:28px}
+#resume{background:#7b5cff}
 </style>
 </head>
 <body>
 <div class="wrap">
   <main>
-    <div class="ctrl" style="margin-top:0"><select id="pick" aria-label="選擇影片"></select><button id="del">移除這支</button></div>
+    <div class="ctrl" style="margin-top:0"><select id="pick" aria-label="選擇影片"></select></div>
     <div class="ctrl paste"><input id="url" type="url" inputmode="url" placeholder="貼上 YouTube 連結" aria-label="貼上 YouTube 連結"><button id="go">換這部</button><button id="ask" class="askbtn">請 Claude 做</button></div>
     <p class="hint" id="gomsg"></p>
     <div id="prog" hidden style="margin:6px 0 4px"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1;height:14px;border-radius:999px;background:#2a2438;overflow:hidden"><div id="progbar" style="height:100%;width:0;background:var(--acc);transition:width .6s"></div></div><b id="progpct" style="min-width:3.5em;text-align:right">0%</b></div><p class="hint" id="progmsg" style="margin:4px 0 0"></p></div>
@@ -80,13 +83,9 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
     <p class="hint" id="audstate"></p>
     <div class="line" id="line" aria-live="polite">按「開始」，影片和中文配音會一起播放。</div>
     <div class="ctrl">
+      <button class="go" id="resume" hidden>⏯ 從上次繼續</button>
       <button class="go" id="start">▶ 開始（含中文配音）</button>
       <button id="listen">🎧 只聽中文（可背景播放）</button>
-      <button id="loadaud">🎧 載入中文音檔</button>
-      <input type="file" id="audfile" accept="audio/*,.mp3" hidden>
-      <button id="dub">配音：開</button>
-      <button id="pitch">音高 1.0</button>
-      <select id="voice" aria-label="中文聲音" hidden></select>
       <button id="orig">英文原音：靜音</button>
     </div>
     <div class="sliders">
@@ -96,12 +95,23 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
     </div>
     <p class="hint" id="listennote" hidden></p>
     <p class="hint" id="iosvol" hidden>iPhone 和 iPad 不讓網頁調 YouTube 影片的音量，所以英文只能用上面的「英文原音」按鈕開或關。想讓英文聽起來小聲一點，可以把「中文音量」調大。</p>
-    <ol class="hint" style="padding-left:20px;margin:12px 0">
-      <li>第一步：等下面出現「已載入中文音檔」。</li>
-      <li>第二步：按粉紅色的「開始」，影片和中文配音會一起播。</li>
-      <li>第三步：想暫停、倒回或跳到別段，直接用影片本身的按鈕或進度條，配音會自己跟上。</li>
-      <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。「中文語速」只改中文配音的快慢，影片照原本速度播；每一句中文都從那句英文開始的時間唸；調慢講不完時，到下一句就換下一句。</li>
-    </ol>
+    <details class="more"><summary>怎麼用</summary>
+    <ol class="hint" style="padding-left:20px;margin:8px 0">
+      <li>按粉紅色的「開始」，影片和中文配音會一起播。暫停、倒回、跳段都用影片本身的按鈕，配音會自己跟上。</li>
+      <li>右邊（手機在下面）的「每段重點」點一下，就會跳到那一段。</li>
+      <li>想鎖螢幕或切到別的 App 繼續聽，按「只聽中文」。</li>
+      <li>下次打開會記得看到哪裡，按「從上次繼續」就好。</li>
+      <li>「中文語速」只改中文的快慢，影片照原本速度播。</li>
+    </ol></details>
+    <details class="more"><summary>更多設定</summary>
+    <div class="ctrl">
+      <button id="loadaud">🎧 載入中文音檔</button>
+      <input type="file" id="audfile" accept="audio/*,.mp3" hidden>
+      <button id="dub">配音：開</button>
+      <button id="pitch">音高 1.0</button>
+      <select id="voice" aria-label="中文聲音" hidden></select>
+      <button id="del">移除這支</button>
+    </div></details>
     <p class="hint" id="a2hs" hidden>想像 App 一樣用：在 Safari 按下方的「分享」鈕 → 往下滑選「加入主畫面」→ 按「新增」。之後從主畫面的「中文配音」圖示打開就好。</p>
   </main>
   <aside class="side"><h2>每段重點</h2><ol id="list"></ol></aside>
@@ -160,7 +170,10 @@ function show(i){
   document.querySelectorAll("#list li").forEach((li,k)=>li.classList.toggle("on",k===i));
   const on=document.querySelector("#list li.on");if(on){const ol=$("list");ol.scrollTo({top:on.offsetTop-ol.offsetTop-ol.clientHeight/3,behavior:"smooth"})}
 }
-let lastT=0,lag=0,prevT=-1,still=0,nextIdx=-1,playing=-1,clipEnd=0;
+let lastT=0,lag=0,prevT=-1,still=0,nextIdx=-1,playing=-1,clipEnd=0,lastSave=0;
+function savePos(t){if(!cur||!(t>0))return;const now=Date.now();if(now-lastSave<4000)return;lastSave=now;const end=cur.end||1e9;LS.setItem("pos:"+cur.id,String(t>end-15?0:Math.floor(t)))}
+function getPos(v){const p=+(LS.getItem("pos:"+v.id)||0);return p>15&&p<(v.end||1e9)-15?p:0}
+function showResume(v){const p=getPos(v),b=$("resume");if(p){b.hidden=false;b.textContent="⏯ 從上次 "+fmt(p)+" 繼續";b.dataset.t=p}else b.hidden=true}
 setInterval(()=>{
   if(!ready||!cur||listening)return;
   let st=player.getPlayerState();const t=player.getCurrentTime();
@@ -169,6 +182,7 @@ setInterval(()=>{
   const inAd=st===1&&((vid&&cur.yt&&vid!==cur.yt)||still>=3);
   if(inAd){const a=$("aud");if(!a.paused)a.pause();if(window.speechSynthesis)speechSynthesis.cancel();$("adnote").hidden=false;return}
   $("adnote").hidden=true;
+  if(st===1){savePos(t);$("resume").hidden=true}
   const i=idxAt(t);
   const jumped=Math.abs(t-lastT)>2; if(jumped)spoken=-2; lastT=t;
   if(audioMode){const a=$("aud");a.muted=!dubOn;
@@ -205,6 +219,7 @@ function load(v){
   if(!v)return;if(listening){listening=false;$("bg").pause();$("listen").textContent="🎧 只聽中文（可背景播放）";$("listennote").hidden=true}if(!/^new-/.test(v.id)&&$("prog")&&$("progpct").textContent!=="100%")$("prog").hidden=true;cur=v;nextIdx=-1;playing=-1;useAudio(null);
   (async()=>{let b=v.ak?await fetchAudio(v):null;if(!b)b=await audGet(v.id);if(cur===v&&b)useAudio(b)})();spoken=-1;LS.setItem("dub-last",v.id);
   $("title").textContent=v.title;
+  try{showResume(v)}catch(e){}
   try{showSummary(v)}catch(e){}
   if(v.pitch){pitch=v.pitch;$("pitch").textContent="音高 "+pitch.toFixed(1)}
   const list=$("list");list.textContent="";
@@ -219,6 +234,12 @@ window.onYouTubeIframeAPIReady=()=>{
     onReady:()=>{ready=true;player.setVolume(+$("vol").value);if(muteOrig)player.mute()},
     onStateChange:e=>{if((e.data===2||e.data===0)&&window.speechSynthesis){speechSynthesis.cancel();clearTimeout(window._wd)}if(e.data===1)spoken=-2}}});
 };
+$("resume").addEventListener("click",()=>{
+  const t=+$("resume").dataset.t||0;$("resume").hidden=true;
+  if(listening){const a=$("bg");try{a.currentTime=t}catch(e){}a.play().catch(()=>{});return}
+  if(audioMode){const a=$("aud");a.play().catch(()=>{})}
+  if(ready){player.seekTo(t,true);player.playVideo();spoken=-2}
+});
 $("start").addEventListener("click",()=>{
   if(audioMode){const a=$("aud");a.play().then(()=>{}).catch(()=>{})}
   else if(window.speechSynthesis&&!unlocked){speechSynthesis.speak(new SpeechSynthesisUtterance(" "));unlocked=true}
@@ -259,7 +280,7 @@ function fillPick(sel){
   $("del").hidden=videos.length===0;
 }
 /* 自動更新：網頁有新版本就自己重新載入，不用手動清快取 */
-const BUILD="1797987784";window.BUILD_TAG=BUILD;
+const BUILD="1797996921";window.BUILD_TAG=BUILD;
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
   if(v&&v!==BUILD&&!SS.getItem("dub-upd-"+v)){SS.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
 async function decBin(path,key){
@@ -400,6 +421,7 @@ function setListen(on){
   if(on){
     if(!audioMode){note.hidden=false;note.textContent="這部還沒有中文音檔，等做好就能背景播放。";return}
     let t=0;try{t=player&&ready?player.getCurrentTime():0}catch(e){}
+    if(t<2&&cur){const p=getPos(cur);if(p)t=p}$("resume").hidden=true;
     try{if(player&&ready)player.pauseVideo()}catch(e){}
     listening=true;userPaused=false;const fg=$("aud");if(!fg.paused)fg.pause();
     a.muted=false;a.volume=1;a.playbackRate=rate;a.preservesPitch=true;a.webkitPreservesPitch=true;
@@ -415,7 +437,7 @@ function setListen(on){
   }
 }
 $("listen").addEventListener("click",()=>setListen(!listening));
-$("bg").addEventListener("timeupdate",()=>{if(!listening||!cur)return;const i=idxAt($("bg").currentTime);if(i!==spoken){spoken=i;show(i)}});
+$("bg").addEventListener("timeupdate",()=>{if(!listening||!cur)return;savePos($("bg").currentTime);const i=idxAt($("bg").currentTime);if(i!==spoken){spoken=i;show(i)}});
 document.addEventListener("visibilitychange",()=>{const a=$("bg");if(listening&&!userPaused&&a.paused&&a.src)a.play().catch(()=>{})});
 $("bg").addEventListener("pause",()=>{if(listening&&!userPaused&&document.visibilityState==="hidden"){setTimeout(()=>{const a=$("bg");if(listening&&!userPaused&&a.paused)a.play().catch(()=>{})},400)}});
 if(isIOS&&!navigator.standalone)$("a2hs").hidden=false;
