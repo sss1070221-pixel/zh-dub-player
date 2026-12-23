@@ -49,6 +49,12 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .paste{flex-wrap:nowrap}
 .askbtn{background:var(--acc);font-weight:700;white-space:nowrap}
 @media (max-width:600px){.paste button{padding-left:.8em;padding-right:.8em}}
+.sumbox{grid-column:1/-1;background:var(--card);border-radius:16px;padding:14px 18px;margin-top:16px}
+.sumhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sumhead h2{margin:0;font-size:18px}
+#sumlist{padding-left:20px;margin:10px 0 4px;line-height:1.7}
+#sumlist li{margin:6px 0}
+#copysum{background:var(--acc);font-weight:700}
 </style>
 </head>
 <body>
@@ -77,16 +83,22 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
     <div class="sliders">
       <label>中文語速 <input type="range" id="spd" min="0.5" max="2" step="0.25" value="1"> <b id="spdv">1.0</b></label>
       <label>中文音量 <input type="range" id="zhvol" min="0" max="150" step="5" value="100"> <b id="zhvolv">100</b></label>
-      <label>英文音量 <input type="range" id="vol" min="0" max="100" step="5" value="30"> <b id="volv">30</b></label>
+      <label id="volrow">英文音量 <input type="range" id="vol" min="0" max="100" step="5" value="30"> <b id="volv">30</b></label>
     </div>
+    <p class="hint" id="iosvol" hidden>iPhone 和 iPad 不讓網頁調 YouTube 影片的音量，所以英文只能用上面的「英文原音」按鈕開或關。想讓英文聽起來小聲一點，可以把「中文音量」調大。</p>
     <ol class="hint" style="padding-left:20px;margin:12px 0">
       <li>第一步：等下面出現「已載入中文音檔」。</li>
       <li>第二步：按粉紅色的「開始」，影片和中文配音會一起播。</li>
       <li>第三步：想暫停、倒回或跳到別段，直接用影片本身的按鈕或進度條，配音會自己跟上。</li>
-      <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。「中文語速」只改中文配音的快慢，影片照原本速度播；每一句中文都從那句英文開始的時間唸；調慢講不完時，到下一句就換下一句。iPhone 可能不讓網頁調 YouTube 影片的音量，英文音量條沒反應的話，請改調「中文音量」。</li>
+      <li>英文原音預設是靜音，想同時聽英文可以按「英文原音」打開。「中文語速」只改中文配音的快慢，影片照原本速度播；每一句中文都從那句英文開始的時間唸；調慢講不完時，到下一句就換下一句。</li>
     </ol>
   </main>
   <aside class="side"><h2>每段重點</h2><ol id="list"></ol></aside>
+  <section id="sumbox" class="sumbox" hidden>
+    <div class="sumhead"><h2>這部影片的重點</h2><button id="copysum">複製</button></div>
+    <ul id="sumlist"></ul>
+    <p class="hint" id="sumnote"></p>
+  </section>
 </div>
 <script>
 window.__errs=[];
@@ -181,6 +193,7 @@ function load(v){
   if(!v)return;if(!/^new-/.test(v.id)&&$("prog")&&$("progpct").textContent!=="100%")$("prog").hidden=true;cur=v;nextIdx=-1;playing=-1;useAudio(null);
   (async()=>{let b=v.ak?await fetchAudio(v):null;if(!b)b=await audGet(v.id);if(cur===v&&b)useAudio(b)})();spoken=-1;LS.setItem("dub-last",v.id);
   $("title").textContent=v.title;
+  try{showSummary(v)}catch(e){}
   if(v.pitch){pitch=v.pitch;$("pitch").textContent="音高 "+pitch.toFixed(1)}
   const list=$("list");list.textContent="";
   v.segs.forEach(s=>{const li=document.createElement("li");const ts=document.createElement("span");ts.className="ts";ts.textContent=fmt(s.t);
@@ -234,7 +247,7 @@ function fillPick(sel){
   $("del").hidden=videos.length===0;
 }
 /* 自動更新：網頁有新版本就自己重新載入，不用手動清快取 */
-const BUILD="1797985624";window.BUILD_TAG=BUILD;
+const BUILD="1797985988";window.BUILD_TAG=BUILD;
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
   if(v&&v!==BUILD&&!SS.getItem("dub-upd-"+v)){SS.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
 async function decBin(path,key){
@@ -312,6 +325,31 @@ function copyAsk(url,text){
   const done=()=>{$("gomsg").textContent="這台裝置不能直接分享，所以已經把連結複製好了，回到 Claude Duet 貼上送出就好。"};
   try{navigator.clipboard.writeText(text+" "+url).then(done).catch(done)}catch(e){done()}
 }
+/* iPhone / iPad 不能調 YouTube 音量：英文只用開關 */
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+if(isIOS){$("volrow").hidden=true;$("volrow").style.display="none";$("iosvol").hidden=false}
+/* 這部影片的重點 + 複製 */
+function sumItems(v){
+  if(v.summary&&v.summary.length)return v.summary.slice();
+  const segs=v.segs||[];if(!segs.length)return [];
+  const step=Math.max(1,Math.ceil(segs.length/8)),out=[];
+  for(let i=0;i<segs.length;i+=step)out.push(fmt(segs[i].t)+"　"+(segs[i].key||segs[i].zh));
+  return out;
+}
+function showSummary(v){
+  const items=sumItems(v),box=$("sumbox"),ul=$("sumlist");ul.textContent="";$("sumnote").textContent="";
+  if(!items.length){box.hidden=true;return}
+  items.forEach(t=>{const li=document.createElement("li");li.textContent=t;ul.appendChild(li)});box.hidden=false;
+}
+function copyText(t,done){
+  const fb=()=>{try{const ta=document.createElement("textarea");ta.value=t;ta.setAttribute("readonly","");ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,t.length);const ok=document.execCommand("copy");document.body.removeChild(ta);done(ok)}catch(e){done(false)}};
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(()=>done(true)).catch(fb)}else fb()}catch(e){fb()}
+}
+$("copysum").addEventListener("click",()=>{
+  if(!cur)return;const items=sumItems(cur);
+  const t=cur.title+"\n\n"+items.map(x=>"・"+x).join("\n");
+  copyText(t,ok=>{$("sumnote").textContent=ok?"已經複製好了，可以貼到備忘錄或傳給別人。":"這台裝置沒辦法自動複製，請長按上面的文字選取複製。";$("copysum").textContent=ok?"已複製":"複製";setTimeout(()=>{$("copysum").textContent="複製"},3000)});
+});
 async function boot(){
   videos=lib().filter(valid);
   let pick=null;
