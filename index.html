@@ -58,6 +58,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 .sumbox{grid-column:1/-1;background:var(--card);border-radius:16px;padding:14px 18px;margin-top:16px}
 .sumhead{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .sumhead h2{margin:0;font-size:18px}
+#suminfo{margin:10px 0 0;line-height:1.6;color:var(--mute)}#suminfo div{margin:2px 0}#suminfo b{color:inherit;font-weight:700}
 #sumlist{padding-left:20px;margin:10px 0 4px;line-height:1.7}
 #sumlist li{margin:6px 0}
 #copysum{background:var(--acc);font-weight:700}
@@ -106,6 +107,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
   <aside class="side"><h2>每段重點</h2><ol id="list"></ol></aside>
   <section id="sumbox" class="sumbox" hidden>
     <div class="sumhead"><h2>這部影片的重點</h2><button id="copysum">複製</button></div>
+    <div id="suminfo"></div>
     <ul id="sumlist"></ul>
     <p class="hint" id="sumnote"></p>
   </section>
@@ -257,7 +259,7 @@ function fillPick(sel){
   $("del").hidden=videos.length===0;
 }
 /* 自動更新：網頁有新版本就自己重新載入，不用手動清快取 */
-const BUILD="1797987218";window.BUILD_TAG=BUILD;
+const BUILD="1797987784";window.BUILD_TAG=BUILD;
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
   if(v&&v!==BUILD&&!SS.getItem("dub-upd-"+v)){SS.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
 async function decBin(path,key){
@@ -346,7 +348,21 @@ function sumItems(v){
   for(let i=0;i<segs.length;i+=step)out.push(fmt(segs[i].t)+"　"+(segs[i].key||segs[i].zh));
   return out;
 }
+function sumInfo(v){
+  let yt={};try{const d=player&&player.getVideoData&&player.getVideoData();if(d&&d.video_id===v.yt)yt=d}catch(e){}
+  const author=v.author||yt.author||"",handle=v.handle||"";
+  const orig=v.title_orig||yt.title||"";
+  const zh=v.title_zh||(v.title&&v.title.indexOf("：")>=0?v.title.split("：").slice(1).join("："):v.title)||"";
+  const isZh=v.orig_lang==="zh"||(orig&&/[\u4e00-\u9fff]/.test(orig)&&!/[A-Za-z]{4,}/.test(orig));
+  const rows=[];
+  if(author)rows.push(["博主",author+(handle?"（"+handle+"）":"")]);
+  if(isZh){rows.push(["影片標題",orig||zh])}
+  else{if(orig)rows.push(["英文標題",orig]);if(zh)rows.push(["中文標題",zh])}
+  return rows;
+}
+function showInfo(v){const box=$("suminfo");box.textContent="";sumInfo(v).forEach(r=>{const d=document.createElement("div"),b=document.createElement("b");b.textContent=r[0]+"：";d.appendChild(b);d.appendChild(document.createTextNode(r[1]));box.appendChild(d)})}
 function showSummary(v){
+  showInfo(v);setTimeout(()=>{if(cur===v)showInfo(v)},4000);
   const items=sumItems(v),box=$("sumbox"),ul=$("sumlist");ul.textContent="";$("sumnote").textContent="";
   if(!items.length){box.hidden=true;return}
   items.forEach(t=>{const li=document.createElement("li");li.textContent=t;ul.appendChild(li)});box.hidden=false;
@@ -357,7 +373,8 @@ function copyText(t,done){
 }
 $("copysum").addEventListener("click",()=>{
   if(!cur)return;const items=sumItems(cur);
-  const t=cur.title+"\n\n"+items.map(x=>"・"+x).join("\n");
+  const head=sumInfo(cur).map(r=>r[0]+"："+r[1]).join("\n");
+  const t=(head||cur.title)+"\n\n這部影片的重點\n"+items.map(x=>"・"+x).join("\n");
   copyText(t,ok=>{$("sumnote").textContent=ok?"已經複製好了，可以貼到備忘錄或傳給別人。":"這台裝置沒辦法自動複製，請長按上面的文字選取複製。";$("copysum").textContent=ok?"已複製":"複製";setTimeout(()=>{$("copysum").textContent="複製"},3000)});
 });
 /* 只聽中文（背景播放）：暫停影片，用音檔從目前時間接著播，鎖螢幕也能控制 */
