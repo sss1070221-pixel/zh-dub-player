@@ -74,6 +74,7 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
     <h1 id="title" style="margin-top:12px">載入中…</h1>
     <div class="vid"><div id="yt"></div></div>
     <audio id="aud" preload="auto" playsinline></audio>
+    <audio id="bg" preload="auto" playsinline></audio>
     <p class="hint" id="adnote" hidden style="color:#ffb347">廣告或影片緩衝中，中文配音先暫停，影片正式開始後會自己跟上。</p>
     <p class="hint" id="audstate"></p>
     <div class="line" id="line" aria-live="polite">按「開始」，影片和中文配音會一起播放。</div>
@@ -135,8 +136,8 @@ async function audPut(id,blob){try{const db=await idb();await new Promise(ok=>{c
 let audUrl=null;
 function useAudio(blob){
   const a=$("aud");if(audUrl)URL.revokeObjectURL(audUrl);
-  if(blob){audUrl=URL.createObjectURL(blob);a.src=audUrl;a.playbackRate=rate;a.preservesPitch=true;audioMode=true;$("audstate").textContent="已載入中文音檔，配音會跟著影片播放。";$("loadaud").textContent="🎧 換一個音檔"}
-  else{audUrl=null;a.removeAttribute("src");audioMode=false;$("audstate").textContent="這支還沒有中文音檔，先用手機內建語音（可能不穩）。";$("loadaud").textContent="🎧 載入中文音檔"}
+  if(blob){audUrl=URL.createObjectURL(blob);a.src=audUrl;try{$("bg").src=audUrl;$("bg").load()}catch(e){}a.playbackRate=rate;a.preservesPitch=true;audioMode=true;$("audstate").textContent="已載入中文音檔，配音會跟著影片播放。";$("loadaud").textContent="🎧 換一個音檔"}
+  else{audUrl=null;a.removeAttribute("src");try{$("bg").pause();$("bg").removeAttribute("src")}catch(e){}audioMode=false;$("audstate").textContent="這支還沒有中文音檔，先用手機內建語音（可能不穩）。";$("loadaud").textContent="🎧 載入中文音檔"}
 }
 function speak(i){
   if(audioMode)return;
@@ -199,7 +200,7 @@ async function fetchAudio(v){
   }catch(e){$("audstate").textContent="中文配音載入失敗，可以重新整理再試一次。";return null}
 }
 function load(v){
-  if(!v)return;if(listening){listening=false;$("aud").pause();$("listen").textContent="🎧 只聽中文（可背景播放）";$("listennote").hidden=true}if(!/^new-/.test(v.id)&&$("prog")&&$("progpct").textContent!=="100%")$("prog").hidden=true;cur=v;nextIdx=-1;playing=-1;useAudio(null);
+  if(!v)return;if(listening){listening=false;$("bg").pause();$("listen").textContent="🎧 只聽中文（可背景播放）";$("listennote").hidden=true}if(!/^new-/.test(v.id)&&$("prog")&&$("progpct").textContent!=="100%")$("prog").hidden=true;cur=v;nextIdx=-1;playing=-1;useAudio(null);
   (async()=>{let b=v.ak?await fetchAudio(v):null;if(!b)b=await audGet(v.id);if(cur===v&&b)useAudio(b)})();spoken=-1;LS.setItem("dub-last",v.id);
   $("title").textContent=v.title;
   try{showSummary(v)}catch(e){}
@@ -256,7 +257,7 @@ function fillPick(sel){
   $("del").hidden=videos.length===0;
 }
 /* 自動更新：網頁有新版本就自己重新載入，不用手動清快取 */
-const BUILD="1797986070";window.BUILD_TAG=BUILD;
+const BUILD="1797987045";window.BUILD_TAG=BUILD;
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
   if(v&&v!==BUILD&&!SS.getItem("dub-upd-"+v)){SS.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
 async function decBin(path,key){
@@ -360,16 +361,16 @@ $("copysum").addEventListener("click",()=>{
   copyText(t,ok=>{$("sumnote").textContent=ok?"已經複製好了，可以貼到備忘錄或傳給別人。":"這台裝置沒辦法自動複製，請長按上面的文字選取複製。";$("copysum").textContent=ok?"已複製":"複製";setTimeout(()=>{$("copysum").textContent="複製"},3000)});
 });
 /* 只聽中文（背景播放）：暫停影片，用音檔從目前時間接著播，鎖螢幕也能控制 */
-let listening=false;
+let listening=false,userPaused=false;
 function mediaSession(){
   if(!("mediaSession" in navigator)||!cur)return;
   try{
     navigator.mediaSession.metadata=new MediaMetadata({title:cur.title,artist:"中文配音",album:"中文配音播放器",
       artwork:[{src:"https://i.ytimg.com/vi/"+cur.yt+"/hqdefault.jpg",sizes:"480x360",type:"image/jpeg"},{src:"icon-512.png",sizes:"512x512",type:"image/png"}]});
-    const a=$("aud");
+    const a=$("bg");
     const set=(n,f)=>{try{navigator.mediaSession.setActionHandler(n,f)}catch(e){}};
-    set("play",()=>{a.play().catch(()=>{})});
-    set("pause",()=>{a.pause()});
+    set("play",()=>{userPaused=false;a.play().catch(()=>{})});
+    set("pause",()=>{userPaused=true;a.pause()});
     set("seekbackward",d=>{a.currentTime=Math.max(0,a.currentTime-((d&&d.seekOffset)||15))});
     set("seekforward",d=>{a.currentTime=Math.min(a.duration||1e9,a.currentTime+((d&&d.seekOffset)||15))});
     set("seekto",d=>{if(d&&d.seekTime!=null)a.currentTime=d.seekTime});
@@ -378,16 +379,17 @@ function mediaSession(){
   }catch(e){}
 }
 function setListen(on){
-  const a=$("aud"),note=$("listennote");
+  const a=$("bg"),note=$("listennote");
   if(on){
     if(!audioMode){note.hidden=false;note.textContent="這部還沒有中文音檔，等做好就能背景播放。";return}
     let t=0;try{t=player&&ready?player.getCurrentTime():0}catch(e){}
     try{if(player&&ready)player.pauseVideo()}catch(e){}
-    listening=true;a.muted=false;a.playbackRate=rate;try{a.currentTime=t}catch(e){}
-    if(actx&&actx.state==="suspended")actx.resume();
-    a.play().catch(()=>{});mediaSession();
+    listening=true;userPaused=false;const fg=$("aud");if(!fg.paused)fg.pause();
+    a.muted=false;a.volume=1;a.playbackRate=rate;a.preservesPitch=true;a.webkitPreservesPitch=true;
+    if(a.readyState>=1){try{a.currentTime=t}catch(e){}}else a.addEventListener("loadedmetadata",()=>{try{a.currentTime=t}catch(e){}},{once:true});
+    a.play().catch(()=>{});mediaSession(); /* play() 要在按下按鈕的當下呼叫，iPhone 才會讓它播 */
     $("listen").textContent="📺 回到影片";note.hidden=false;
-    note.textContent="正在只聽中文，可以切到別的 App 或鎖螢幕，用鎖定畫面暫停或快轉。把這個分頁或 App 完全關掉就會停。";
+    note.textContent="正在只聽中文，可以切到別的 App 或鎖螢幕，用鎖定畫面暫停或快轉。在 Safari 裡開最穩；把分頁或 App 完全關掉就會停。";
   }else{
     listening=false;const t=a.currentTime;a.pause();
     $("listen").textContent="🎧 只聽中文（可背景播放）";note.hidden=true;
@@ -396,7 +398,9 @@ function setListen(on){
   }
 }
 $("listen").addEventListener("click",()=>setListen(!listening));
-$("aud").addEventListener("timeupdate",()=>{if(!listening||!cur)return;const i=idxAt($("aud").currentTime);if(i!==spoken){spoken=i;show(i)}});
+$("bg").addEventListener("timeupdate",()=>{if(!listening||!cur)return;const i=idxAt($("bg").currentTime);if(i!==spoken){spoken=i;show(i)}});
+document.addEventListener("visibilitychange",()=>{const a=$("bg");if(listening&&!userPaused&&a.paused&&a.src)a.play().catch(()=>{})});
+$("bg").addEventListener("pause",()=>{if(listening&&!userPaused&&document.visibilityState==="hidden"){setTimeout(()=>{const a=$("bg");if(listening&&!userPaused&&a.paused)a.play().catch(()=>{})},400)}});
 if(isIOS&&!navigator.standalone)$("a2hs").hidden=false;
 async function boot(){
   videos=lib().filter(valid);
