@@ -113,13 +113,13 @@ body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-i
 <script>
 window.__errs=[];
 function __showErr(m){try{window.__errs.push(m);var t=document.getElementById("title");if(t)t.textContent="網頁出錯了，請截圖給 Claude："+m;}catch(e){}}
-window.addEventListener("error",function(e){__showErr((e.message||"error")+" @"+(e.lineno||"?"))});
+window.addEventListener("error",function(e){var m=e.message||"";if(!e.lineno&&(m==="Script error."||m==="Script error"||!m))return;/* YouTube 播放器自己的錯誤，不影響網頁 */__showErr((m||"error")+" @"+e.lineno)});
 window.addEventListener("unhandledrejection",function(e){var r=e.reason;__showErr("promise: "+(r&&(r.message||r.name)||r))});
 setTimeout(function(){var t=document.getElementById("title");if(t&&t.textContent==="載入中…")__showErr("開啟逾時 "+navigator.userAgent.replace(/.*OS ([\d_]+).*/,"iOS $1"))},12000);
 </script>
 <script>
 (function(){
-const mkS=n=>({getItem(k){try{return window[n].getItem(k)}catch(e){return null}},setItem(k,v){try{window[n].setItem(k,v)}catch(e){}}});
+const mkS=n=>{const mem={};return{getItem(k){try{const v=window[n].getItem(k);if(v!==null)return v}catch(e){}return k in mem?mem[k]:null},setItem(k,v){mem[k]=String(v);try{window[n].setItem(k,v)}catch(e){}},removeItem(k){delete mem[k];try{window[n].removeItem(k)}catch(e){}}}};
 const LS=mkS("localStorage"),SS=mkS("sessionStorage");
 const $=id=>document.getElementById(id);
 let audioMode=false,muteOrig=true,videos=[],cur=null,player=null,ready=false,spoken=-1,dubOn=true,pitch=1,rate=1,zh=null,unlocked=false;
@@ -257,7 +257,7 @@ function fillPick(sel){
   $("del").hidden=videos.length===0;
 }
 /* 自動更新：網頁有新版本就自己重新載入，不用手動清快取 */
-const BUILD="1797987045";window.BUILD_TAG=BUILD;
+const BUILD="1797987218";window.BUILD_TAG=BUILD;
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
   if(v&&v!==BUILD&&!SS.getItem("dub-upd-"+v)){SS.setItem("dub-upd-"+v,"1");location.replace(location.pathname+"?b="+v+location.hash)}}).catch(()=>{});
 async function decBin(path,key){
